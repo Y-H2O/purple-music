@@ -1,0 +1,63 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # Opcionales (Settings > Secrets > Actions). Sin ellos se genera un APK debug.
+      KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+      KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+      KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('package.json') }}
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Compilar web (Vite)
+        run: npm run build
+
+      - name: Crear proyecto Android
+        run: npx cap add android
+
+      - name: Firma (opcional)
+        if: env.KS_B64 != ''
+        run: echo "$KS_B64" | base64 -d > android/app/release.jks
+
+      - name: Aplicar plugin nativo, permisos y firma
+        run: node scripts/patch-android.mjs
+
+      - name: Sincronizar Capacitor
+        run: npx cap sync android
+
+      - name: Compilar APK
+        working-directory: android
+        run: |
+          if [ -n "$KS_B64" ]; then ./gradlew assembleRelease --no-daemon
+          else ./gradlew assembleDebug --no-daemon; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purple-music-apk
+          path: android/app/build/outputs/apk/**/*.apk
