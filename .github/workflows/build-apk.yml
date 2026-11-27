@@ -33,7 +33,7 @@ jobs:
           key: gradle-${{ hashFiles('package.json') }}
 
       - name: Instalar dependencias
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Compilar web (Vite)
         run: npm run build
